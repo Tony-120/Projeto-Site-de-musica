@@ -8,7 +8,6 @@ import Cadastro from "./compoent/Cadastro"
 import Consulta from "./compoent/Consulta"
 import RecuperarSenha from "./compoent/RecuperarSenha"
 import { BrowserRouter as Router, Switch, Route } from "react-router-dom"
-import Cadastro_Escola from "./compoent/Cadastro_Escola"
 
 function App() {
   return (
@@ -18,25 +17,25 @@ function App() {
 
         <Switch>
           {/* Route é a Rota para que o Site vai quando Clicar */}
-          <Route path='/' compoent={Home} exact>
+          <Route path='/' exact>
             <Home />
           </Route>
-          <Route path='/Sobre' compoent={Sobre} exact>
+          <Route path='/Sobre' exact>
             <Sobre />
           </Route>
-          <Route path='/CadastroEscola' compoent={CadastroEscola} exact>
-            <Cadastro_Escola />
+          <Route path='/CadastroEscola' exact>
+            <CadastroEscola />
           </Route>
-          <Route path='/login' compoent={Login} exact>
+          <Route path='/login' exact>
             <Login />
           </Route>
-          <Route path='/cadastro' compoent={Cadastro} exact>
+          <Route path='/cadastro' exact>
             <Cadastro />
           </Route>
-          <Route path='/consulta' compoent={Consulta} exact>
+          <Route path='/consulta' exact>
             <Consulta />
           </Route>
-          <Route path='/recuperarsenha' compoent={RecuperarSenha} exact>
+          <Route path='/recuperarsenha' exact>
             <RecuperarSenha />
           </Route>
         </Switch>

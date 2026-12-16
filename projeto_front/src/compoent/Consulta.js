@@ -1,196 +1,127 @@
-import React, { useState, useEffect } from "react";
-import { GoogleMap, useJsApiLoader, Marker } from "@react-google-maps/api";
-import "bootstrap/dist/css/bootstrap.min.css";
-import "./Consulta.css";
-import EscolaList from "./EscolaList";
-import Copyright from "./Copyright";
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { GoogleMap, useJsApiLoader, Marker } from '@react-google-maps/api';
+import 'bootstrap/dist/css/bootstrap.min.css';
+import './Consulta.css';
+import EscolaList from './EscolaList';
+import Copyright from './Copyright';
+import { QUERY_API, STUDENT_API, request } from '../config/api';
 
-const Consulta = () => {
-  const [escolas, setEscolas] = useState([]);
-  const [currentLocation, setCurrentLocation] = useState(null);
-  const { isLoaded } = useJsApiLoader({
-    id: "google-map-script",
-    googleMapsApiKey: "AIzaSyCK443NEI7jGaaAyLwQ5L_rAO6mHgGdHWk", // Substitua pelo seu próprio API key
-  });
-
-  const fetchData = async () => {
-    try {
-      const response = await fetch("http://localhost:8000/escola");
-      const data = await response.json();
-
-      const promises = data.map(async (escola) => {
-        const { endereco } = escola;
-        const geoData = await getGeocodeData(endereco); // Obtém as coordenadas a partir do endereço
-
-        return {
-          ...escola,
-          latitude: geoData.latitude,
-          longitude: geoData.longitude,
-        };
-      });
-
-      const escolasComCoordenadas = await Promise.all(promises);
-      setEscolas(escolasComCoordenadas);
-    } catch (error) {
-      console.error("Erro ao buscar as escolas:", error);
-    }
-  };
-
-  const getGeocodeData = async (address) => {
-    const response = await fetch(
-      `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(
-        address
-      )}&key=AIzaSyCK443NEI7jGaaAyLwQ5L_rAO6mHgGdHWk` // Substitua pelo seu próprio API key
-    );
-    const data = await response.json();
-
-    if (data.results.length > 0) {
-      const { lat, lng } = data.results[0].geometry.location;
-      return {
-        latitude: lat,
-        longitude: lng,
-      };
-    } else {
-      throw new Error("Falha ao obter coordenadas para o endereço: " + address);
-    }
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  useEffect(() => {
-    const handleUseLocation = (position) => {
-      const latitude = position.coords.latitude;
-      const longitude = position.coords.longitude;
-      const location = {
-        lat: latitude,
-        lng: longitude,
-      };
-      setCurrentLocation(location);
-    };
-
-    // DidMount
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        handleUseLocation,
-        (error) => {
-          console.log("Erro ao encontrar localização:", error);
-        }
-      );
-    } else {
-      console.log("Geolocalização não suportada pelo navegador.");
-    }
-  }, []);
-
-  useEffect(() => {
-    // DidUpdate
-    if (currentLocation) {
-      // Aqui faço função de procurar escolas próximas
-      console.log("Localização atual:", currentLocation);
-    }
-  }, [currentLocation]);
-
-  const center = currentLocation || {
-    lat: -23.5505, // latitude de SPzada
-    lng: -46.6333, // longitude de SPzada
-  };
-
-  useEffect(() => {
-    // Função para buscar as escolas
-    const fetchData = async () => {
-      try {
-        const response = await fetch('http://localhost:8000/escola');
-        const data = await response.json();
-        setEscolas(data);
-
-      } catch (error) {
-        console.error("Erro ao buscar as escolas:", error);
+const DEFAULT_CENTER={lat:-23.5505,lng:-46.6333};
+const REFRESH_MS=30000;
+function distance(a,b){
+  if(!a||!b)return null;
+  const rad=x=>x*Math.PI/180;
+  const dlat=rad(b.lat-a.lat),dlng=rad(b.lng-a.lng);
+  const v=Math.sin(dlat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dlng/2)**2;
+  return 6371*2*Math.asin(Math.sqrt(Math.min(1,v)));
+}
+function MapsPanel({escolas,location,onCoordinates,apiKey}){
+  const {isLoaded,loadError}=useJsApiLoader({id:'google-map-script',googleMapsApiKey:apiKey});
+  const [positions,setPositions]=useState([]);
+  useEffect(()=>{
+    if(!isLoaded)return undefined;
+    let cancelled=false;
+    const geocoder=new window.google.maps.Geocoder();
+    async function geocode(){
+      const found=[];
+      // Constrain quota usage and isolate an invalid address.
+      for(const school of escolas.slice(0,50)){
+        if(cancelled)return;
+        try{
+          const result=await geocoder.geocode({address:school.endereco+', '+school.cep+', Brasil',region:'BR'});
+          const loc=result.results[0]?.geometry.location;
+          if(loc)found.push({...school,position:{lat:loc.lat(),lng:loc.lng()}});
+        }catch{/* list remains available even if one address cannot be resolved */}
       }
-    };
-
-    fetchData();
-  }, []);
-
-  const handleUseLocation = () => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const { latitude, longitude } = position.coords;
-          const location = {
-            lat: latitude,
-            lng: longitude,
-          };
-          setCurrentLocation(location);
-        },
-        (error) => {
-          console.log("Erro ao encontrar localização:", error);
-        }
-      );
-    } else {
-      console.log("Geolocalização não suportada pelo navegador.");
+      if(!cancelled){setPositions(found);onCoordinates(found);}
     }
-  };
-
+    geocode();
+    return ()=>{cancelled=true;};
+  },[isLoaded,escolas,onCoordinates]);
+  if(loadError)return <p role="alert">Não foi possível carregar o mapa. A lista permanece disponível.</p>;
+  if(!isLoaded)return <p>Carregando mapa…</p>;
   return (
-    <div className="container">
-      <div className="row">
-        <div className="col-md-6 text-center">
-          <h2 className="mt-1 mb-0 pb-0">Buscar Escolas<hr /></h2>
-          <div className="container">
-            <div className="form-group text-center">
-              <button className="btn btn-dark col-md-6" onClick={handleUseLocation}>Usar minha localização atual</button>
-            </div>
-          </div>
-          
-          <div>
-            <EscolaList escolas={escolas} userLocation={currentLocation} />
-          </div>
-        </div>
-      
-        <div className="col-md-6">
-          <div className="map">
-            {isLoaded ? (
-              <GoogleMap
-              mapContainerStyle={{ width: "100%", height: "640px" }}
-              center={center}
-              zoom={15}
-            >
-              
-            
-              {escolas.map((escola, index) => {
-                if (isNaN(escola.latitude) || isNaN(escola.longitude)) {
-                  return null; // Pula esta iteração se as coordenadas não forem válidas
-                }
-            
-                return (
-                  <Marker
-                    key={index}
-                    position={{
-                      lat: parseFloat(escola.latitude),
-                      lng: parseFloat(escola.longitude),
-                    }}
-                    options={{
-                      label: {
-                        text: escola.razaosocial,
-                        className: "map-marker",
-                      },
-                    }}
-                  />
-                );
-              })}
-            </GoogleMap>
-            
-            ) : (
-              <></>
-            )}
-          </div>
-      </div>
-
-      </div>
-      <Copyright />
-    </div>
+    <>
+      <GoogleMap mapContainerStyle={{width:'100%',height:'580px'}} center={location||DEFAULT_CENTER} zoom={location?13:11}>
+        {positions.map(s=><Marker key={s.id} position={s.position} title={s.razaosocial}/>)}
+      </GoogleMap>
+      {escolas.length>50&&<p>Mapa limitado a 50 escolas por consulta para controlar as chamadas de geocodificação.</p>}
+      {positions.length<Math.min(escolas.length,50)&&<p>Alguns endereços ainda não foram localizados. Consulte a lista.</p>}
+    </>
   );
-};
-
-export default Consulta;
+}
+export default function Consulta(){
+  const [schools,setSchools]=useState([]);
+  const [coords,setCoords]=useState([]);
+  const [location,setLocation]=useState(null);
+  const [user,setUser]=useState(null);
+  const [error,setError]=useState('');
+  const [schoolsError,setSchoolsError]=useState('');
+  const [loading,setLoading]=useState(true);
+  const refreshRef=useRef(()=>{});
+  const apiKey=process.env.REACT_APP_GOOGLE_MAPS_KEY;
+  const [locError,setLocError]=useState('');
+  useEffect(()=>{
+    let cancelled=false, active=false;
+    const controller=new AbortController();
+    async function refreshSchools(){
+      if(cancelled||active)return;
+      active=true;setLoading(true);
+      try{
+        const data=await request(QUERY_API+'/escola',{signal:controller.signal});
+        if(!Array.isArray(data))throw new Error('Resposta inválida.');
+        if(!cancelled){
+          // Retain the array reference on identical responses: the Maps SDK
+          // must not re-geocode unchanged addresses at each refresh.
+          setSchools(previous=>JSON.stringify(previous)===JSON.stringify(data)?previous:data);
+          setSchoolsError('');
+        }
+      }catch{if(!cancelled)setSchoolsError('Não foi possível atualizar as escolas. A última lista fica disponível.');}
+      finally{active=false;if(!cancelled)setLoading(false);}
+    }
+    refreshRef.current=refreshSchools;
+    refreshSchools();
+    const timer=setInterval(()=>{
+      if(document.visibilityState!=='hidden')refreshSchools();
+    },REFRESH_MS);
+    request(STUDENT_API+'/sessao',{signal:controller.signal,credentials:'include'}).then(data=>{if(!cancelled)setUser(data);}).catch(()=>{});
+    return ()=>{
+      cancelled=true;clearInterval(timer);controller.abort();
+      refreshRef.current=()=>{};
+    };
+  },[]);
+  const sorted=useMemo(()=>{
+    const byId=new Map(coords.map(s=>[s.id,s.position]));
+    return schools.map(s=>({...s,distance:distance(location,byId.get(s.id))}))
+      .sort((a,b)=>(a.distance??Infinity)-(b.distance??Infinity));
+  },[schools,coords,location]);
+  function useLocation(){
+    setLocError('');
+    if(!navigator.geolocation)return setLocError('Localização não disponível neste navegador.');
+    navigator.geolocation.getCurrentPosition(p=>setLocation({lat:p.coords.latitude,lng:p.coords.longitude}),
+      ()=>setLocError('Não foi possível obter a localização.'),{enableHighAccuracy:false,timeout:10000});
+  }
+  async function logout(){
+    try{await request(STUDENT_API+'/logout',{body:{},credentials:'include'});setUser(null);}
+    catch{setError('Não foi possível encerrar a sessão. Tente novamente.');}
+  }
+  return (
+    <><div className="container py-4">
+      {user&&<div className="d-flex justify-content-between align-items-center mb-3"><span>Olá, {user.nome}</span><button className="btn btn-outline-dark" onClick={logout}>Sair</button></div>}
+      <h2>Buscar escolas</h2>
+      {error&&<p role="alert">{error}</p>}
+      {schoolsError&&<p role="alert">{schoolsError}</p>}
+      <div className="row">
+        <div className="col-md-6">
+          <button className="btn btn-dark mb-3" type="button" onClick={useLocation}>Usar minha localização atual</button>
+          {locError&&<p role="alert">{locError}</p>}
+          <button type="button" className="btn btn-outline-dark mb-3 ms-2" onClick={()=>refreshRef.current()} disabled={loading}>{loading?'Atualizando…':'Atualizar escolas'}</button>
+          <EscolaList escolas={sorted}/>
+        </div>
+        <div className="col-md-6">
+          {apiKey?<MapsPanel escolas={schools} location={location} onCoordinates={setCoords} apiKey={apiKey}/>:<p>Mapa não configurado. A lista de escolas está disponível.</p>}
+        </div>
+      </div>
+    </div><Copyright/></>
+  );
+}

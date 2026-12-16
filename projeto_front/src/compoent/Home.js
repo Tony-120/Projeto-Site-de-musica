@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React from "react";
 import PianoImg from './Imagens/piano.png'
 import Nota from './Imagens/icon music.PNG'
 import EncontreAula from './Imagens/Encontre sua escola.PNG'
