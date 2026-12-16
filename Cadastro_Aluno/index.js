@@ -3,6 +3,7 @@ const { randomBytes, randomUUID } = require('node:crypto');
 const { HttpError, requiredSecret, shape, text, email, password, hashPassword, verifyPassword, tokenHash, event, limiter } = require('../shared/security');
 const { createServer,start,read,send,serverUrl }=require('../shared/http');
 const { database,transaction,setupQueue,enqueue,startQueue }=require('../shared/storage');
+const { audit } = require('../shared/audit');
 const secret=requiredSecret('SONGG_STUDENT_EVENT_SECRET');
 const db=database('students');
 db.exec('CREATE TABLE IF NOT EXISTS students(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT NOT NULL UNIQUE,password_hash TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,student_id TEXT NOT NULL,expires INTEGER NOT NULL)');
@@ -49,6 +50,7 @@ const server=createServer(async(req,res)=>{
       const old=sessionToken(req);if(old) db.prepare('DELETE FROM sessions WHERE hash=?').run(tokenHash(old));
       db.prepare('INSERT INTO sessions(hash,student_id,expires) VALUES (?,?,?)').run(tokenHash(token),user.id,Date.now()+ttl*1000);
     });
+    audit('student','login','success',{requestId:req.auditId});
     return send(res,200,{id:user.id,nome:user.name},{'set-cookie':cookie(token,ttl)});
   }
   if(req.method==='GET'&&req.url==='/sessao'){
@@ -58,9 +60,10 @@ const server=createServer(async(req,res)=>{
   if(req.method==='POST'&&req.url==='/logout'){
     const {body}=await read(req);shape(body,[]);
     const token=sessionToken(req);if(token) db.prepare('DELETE FROM sessions WHERE hash=?').run(tokenHash(token));
+    audit('student','logout','success',{requestId:req.auditId});
     return send(res,200,{status:'ok'},{'set-cookie':cookie('',0)});
   }
   throw new HttpError(404,'Rota não encontrada.');
-},{browser:true});
-startQueue(db,serverUrl('SONGG_BUS_URL','http://127.0.0.1:10000'),secret);
+},{browser:true,service:'student'});
+startQueue(db,serverUrl('SONGG_BUS_URL','http://127.0.0.1:10000'),secret,{service:'student'});
 start(server,Number(process.env.SONGG_STUDENT_PORT||5000));

@@ -104,6 +104,16 @@ test('four services: authentication, privacy, signed persistent delivery, retrie
   const queryChild=await launch('Exibir_Escolas/index.js',query);
   await until(async()=> (await call(query,'/escola')).body.length===1);
   assert.equal((await call(query,'/aluno')).status,404);
+  // Student event is acknowledged by bus but never enters the map projection.
+  await until(()=>{
+    const d=new DatabaseSync(join(dir,'bus.sqlite'),{readOnly:true});
+    try{return d.prepare('SELECT delivered FROM queue WHERE body LIKE ?').get('%"AlunoCriado"%')?.delivered===1;}finally{d.close();}
+  });
+  const isolatedStudent=event('aluno','AlunoCriado',{id:randomUUID()});
+  assert.equal((await call(query,'/eventos',isolatedStudent,{headers:signedHeaders(env.SONGG_DELIVERY_SECRET,JSON.stringify(isolatedStudent))})).status,400);
+  const projection=new DatabaseSync(join(dir,'query.sqlite'),{readOnly:true});
+  assert.equal(projection.prepare('SELECT count(*) n FROM processed WHERE body LIKE ?').get('%"AlunoCriado"%').n,0);
+  projection.close();
   assert.equal((await call(query,'/eventos',e)).status,401);
   assert.equal((await call(query,'/eventos',e,{headers:signedHeaders(env.SONGG_DELIVERY_SECRET,raw)})).body.status,'duplicate');
   assert.equal((await call(query,'/escola')).body.length,1);

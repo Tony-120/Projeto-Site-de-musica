@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { GoogleMap, useJsApiLoader, Marker } from '@react-google-maps/api';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './Consulta.css';
@@ -7,7 +7,7 @@ import Copyright from './Copyright';
 import { QUERY_API, STUDENT_API, request } from '../config/api';
 
 const DEFAULT_CENTER={lat:-23.5505,lng:-46.6333};
-const API_KEY=process.env.REACT_APP_GOOGLE_MAPS_KEY;
+const REFRESH_MS=30000;
 function distance(a,b){
   if(!a||!b)return null;
   const rad=x=>x*Math.PI/180;
@@ -15,8 +15,8 @@ function distance(a,b){
   const v=Math.sin(dlat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dlng/2)**2;
   return 6371*2*Math.asin(Math.sqrt(Math.min(1,v)));
 }
-function MapsPanel({escolas,location,onCoordinates}){
-  const {isLoaded,loadError}=useJsApiLoader({id:'google-map-script',googleMapsApiKey:API_KEY});
+function MapsPanel({escolas,location,onCoordinates,apiKey}){
+  const {isLoaded,loadError}=useJsApiLoader({id:'google-map-script',googleMapsApiKey:apiKey});
   const [positions,setPositions]=useState([]);
   useEffect(()=>{
     if(!isLoaded)return undefined;
@@ -56,15 +56,39 @@ export default function Consulta(){
   const [location,setLocation]=useState(null);
   const [user,setUser]=useState(null);
   const [error,setError]=useState('');
+  const [schoolsError,setSchoolsError]=useState('');
+  const [loading,setLoading]=useState(true);
+  const refreshRef=useRef(()=>{});
+  const apiKey=process.env.REACT_APP_GOOGLE_MAPS_KEY;
   const [locError,setLocError]=useState('');
   useEffect(()=>{
-    let cancelled=false;
+    let cancelled=false, active=false;
     const controller=new AbortController();
-    request(QUERY_API+'/escola',{signal:controller.signal}).then(data=>{
-      if(!cancelled&&Array.isArray(data))setSchools(data);
-    }).catch(()=>{if(!cancelled)setError('Não foi possível carregar as escolas.');});
+    async function refreshSchools(){
+      if(cancelled||active)return;
+      active=true;setLoading(true);
+      try{
+        const data=await request(QUERY_API+'/escola',{signal:controller.signal});
+        if(!Array.isArray(data))throw new Error('Resposta inválida.');
+        if(!cancelled){
+          // Retain the array reference on identical responses: the Maps SDK
+          // must not re-geocode unchanged addresses at each refresh.
+          setSchools(previous=>JSON.stringify(previous)===JSON.stringify(data)?previous:data);
+          setSchoolsError('');
+        }
+      }catch{if(!cancelled)setSchoolsError('Não foi possível atualizar as escolas. A última lista fica disponível.');}
+      finally{active=false;if(!cancelled)setLoading(false);}
+    }
+    refreshRef.current=refreshSchools;
+    refreshSchools();
+    const timer=setInterval(()=>{
+      if(document.visibilityState!=='hidden')refreshSchools();
+    },REFRESH_MS);
     request(STUDENT_API+'/sessao',{signal:controller.signal,credentials:'include'}).then(data=>{if(!cancelled)setUser(data);}).catch(()=>{});
-    return ()=>{cancelled=true;controller.abort();};
+    return ()=>{
+      cancelled=true;clearInterval(timer);controller.abort();
+      refreshRef.current=()=>{};
+    };
   },[]);
   const sorted=useMemo(()=>{
     const byId=new Map(coords.map(s=>[s.id,s.position]));
@@ -86,14 +110,16 @@ export default function Consulta(){
       {user&&<div className="d-flex justify-content-between align-items-center mb-3"><span>Olá, {user.nome}</span><button className="btn btn-outline-dark" onClick={logout}>Sair</button></div>}
       <h2>Buscar escolas</h2>
       {error&&<p role="alert">{error}</p>}
+      {schoolsError&&<p role="alert">{schoolsError}</p>}
       <div className="row">
         <div className="col-md-6">
           <button className="btn btn-dark mb-3" type="button" onClick={useLocation}>Usar minha localização atual</button>
           {locError&&<p role="alert">{locError}</p>}
+          <button type="button" className="btn btn-outline-dark mb-3 ms-2" onClick={()=>refreshRef.current()} disabled={loading}>{loading?'Atualizando…':'Atualizar escolas'}</button>
           <EscolaList escolas={sorted}/>
         </div>
         <div className="col-md-6">
-          {API_KEY?<MapsPanel escolas={schools} location={location} onCoordinates={setCoords}/>:<p>Mapa não configurado. A lista de escolas está disponível.</p>}
+          {apiKey?<MapsPanel escolas={schools} location={location} onCoordinates={setCoords} apiKey={apiKey}/>:<p>Mapa não configurado. A lista de escolas está disponível.</p>}
         </div>
       </div>
     </div><Copyright/></>

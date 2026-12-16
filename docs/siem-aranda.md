@@ -8,6 +8,8 @@ Este documento é apenas um desenho técnico para discussão; não integra ou ac
 | Outbox e barramento | Gateway com fila persistente |
 | HMAC e janela de tempo | Autenticação de webhook conforme suporte do SIEM |
 | ID de evento e consumidor idempotente | Correlação entre alerta e chamado |
+| Dead letter e reprocessamento por operador | Tratamento de falhas definitivas e recuperação controlada |
+| Logs estruturados com ID opaco | Observabilidade da integração no SIEM |
 | Projeção de escolas | Estado dos incidentes e referência ao Aranda |
 
 1. Validar webhook e normalizar o alerta. Persistir ID, severidade e referência ao incidente, minimizando dados pessoais.
@@ -19,3 +21,5 @@ Este documento é apenas um desenho técnico para discussão; não integra ou ac
 Referências: [criação de caso ASMS v9](https://docs.arandasoft.com/asms-api/pages/descripcion/creacion-caso.html), [regras e webhooks ASMS](https://docs.arandasoft.com/asms-admin/pt/pages/sd/Reglas.html).
 
 A integração final depende de SIEM, versão ASMS, política e autorizações reais; não há tokens ou parâmetros internos neste repositório.
+
+Veja a implementação de laboratório e hipóteses de detecção em [Blue Team](blue-team.md).

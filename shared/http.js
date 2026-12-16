@@ -1,5 +1,7 @@
 'use strict';
 const http = require('node:http');
+const { randomUUID } = require('node:crypto');
+const { audit } = require('./audit');
 const { HttpError, signedHeaders } = require('./security');
 const MAX_BODY = 16 * 1024;
 function send(res, status, body, headers = {}) {
@@ -21,9 +23,10 @@ async function read(req) {
   try { body = JSON.parse(raw.toString('utf8')); } catch { throw new HttpError(400,'JSON inválido.'); }
   return { raw, body };
 }
-function createServer(handler, { browser = false } = {}) {
+function createServer(handler, { browser = false, service = 'unknown' } = {}) {
   const origin = process.env.SONGG_FRONT_ORIGIN || 'http://localhost:3000';
   const server = http.createServer(async (req, res) => {
+    req.auditId = randomUUID();
     try {
       const supplied = req.headers.origin;
       if (supplied && (!browser || supplied !== origin)) throw new HttpError(403,'Origem não autorizada.');
@@ -40,8 +43,12 @@ function createServer(handler, { browser = false } = {}) {
       await handler(req,res);
     } catch (err) {
       if (!res.headersSent && !res.destroyed) {
-        if (!(err instanceof HttpError)) console.error('request_failed', { method:req.method, kind:err.name });
-        send(res,err instanceof HttpError ? err.status : 500,{error:err instanceof HttpError ? err.message : 'Erro interno.'});
+        const status = err instanceof HttpError ? err.status : 500;
+        if (status >= 500 || [401,403,409,429].includes(status) || req.url === '/eventos') {
+          audit(service,req.url === '/eventos'?'webhook_rejected':'request_rejected','failure',
+            {requestId:req.auditId,route:req.url,status});
+        }
+        send(res,status,{error:err instanceof HttpError ? err.message : 'Erro interno.'});
       }
     }
   });
@@ -58,12 +65,15 @@ function serverUrl(name, fallback) {
       url.username || url.password || url.search || url.hash) throw new Error(name + ' must be an HTTP loopback origin for this lab');
   return url.origin;
 }
+class DeliveryError extends Error {
+  constructor(status) { super('delivery_http_error'); this.status = status; }
+}
 async function deliver(url, raw, secret) {
   const response = await fetch(url + '/eventos', {
     method:'POST', headers:signedHeaders(secret,raw), body:raw,
     signal:AbortSignal.timeout(5000), redirect:'error'
   });
   await response.body?.cancel();
-  if (!response.ok) throw new Error('delivery_http_' + response.status);
+  if (!response.ok) throw new DeliveryError(response.status);
 }
-module.exports = { send, read, createServer, start, serverUrl, deliver };
+module.exports = { send, read, createServer, start, serverUrl, deliver, DeliveryError };

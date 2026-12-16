@@ -16,5 +16,7 @@ Ações para o proprietário (não realizadas por esta revisão):
 
 - Login compara o hash apenas no servidor. Hash scrypt com salt aleatório, sessão opaca (token aleatório armazenado como hash), cookie HttpOnly, SameSite=Strict e Secure por padrão.
 - Eventos aceitos somente após validar assinatura e timestamp, formato e campos por origem. Rotas internas não são publicadas pelo proxy; HMAC não criptografa o payload, que trafega em loopback no laboratório.
-- Dados e filas persistem em diretório privado; não há dados reais no conjunto de testes. Logs de erro não incluem segredos ou conteúdo bruto das mensagens.
+- Dados e filas persistem em diretório privado; não há dados reais no conjunto de testes. Logs de erro e auditoria usam campos permitidos e não incluem segredos, conteúdo bruto ou dados pessoais de alunos. A fila de falhas definitivas mantém mensagens no banco privado e só permite reprocessamento por operador local autorizado. A projeção não recebe eventos de alunos.
 - Limitação de requisições é local ao processo, não proteção distribuída contra abuso. A revisão não é uma auditoria de segurança independente, não garante ausência de vulnerabilidades e não substitui hardening, SAST/SCA, teste de intrusão autorizado ou homologação.
+
+O workflow CI executa testes/build e uma auditoria de dependências com falha em achados altos/críticos. Não há deploy, nem validação de produção. Consulte [o guia do laboratório Blue Team](docs/blue-team.md).
