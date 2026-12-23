@@ -28,7 +28,7 @@ jobs:
         run: |
           set +e
           audit_failed=0
-          directories=( "." "Cadastro_Aluno" "Cadastro_Escola" "Exibir_Escolas" "Barramento_Eventos" "projeto_front" )
+          directories=( "Cadastro_Aluno" "Cadastro_Escola" "Exibir_Escolas" "Barramento_Eventos" "projeto_front" )
           for directory in "${directories[@]}"; do
             echo "::group::${directory}"
             pushd "${directory}" >/dev/null
@@ -46,11 +46,11 @@ jobs:
           done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json */package-lock.json projeto_front/package-lock.json
+          git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "chore(security): update vulnerable npm dependency lockfiles"
+            git commit -m "chore(security): update vulnerable npm dependencies"
             git push origin "${GITHUB_REF_NAME}"
           else
-            echo "No lockfile changes to commit."
+            echo "No dependency changes to commit."
           fi
           exit "${audit_failed}"

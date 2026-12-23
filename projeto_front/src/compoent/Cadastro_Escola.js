@@ -3,7 +3,7 @@ import axios from "axios";
 import "bootstrap/dist/css/bootstrap.min.css";
 import Copyright from "./Copyright";
 
-const API_URL = process.env.REACT_APP_SCHOOL_API_URL || "http://localhost:8000";
+const API_URL = import.meta.env.VITE_SCHOOL_API_URL || "http://localhost:8000";
 
 const Cadastro_Escola = () => {
   const [form, setForm] = useState({ razaosocial: "", cnpj: "", endereco: "", cep: "", telefone: "", email: "", senha: "" });

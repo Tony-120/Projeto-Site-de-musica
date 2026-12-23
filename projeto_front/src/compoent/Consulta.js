@@ -5,8 +5,8 @@ import "./Consulta.css";
 import EscolaList from "./EscolaList";
 import Copyright from "./Copyright";
 
-const QUERY_API = process.env.REACT_APP_QUERY_API_URL || "http://localhost:4000";
-const MAPS_KEY = process.env.REACT_APP_GOOGLE_MAPS_API_KEY || "";
+const QUERY_API = import.meta.env.VITE_QUERY_API_URL || "http://localhost:4000";
+const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
 
 const Consulta = () => {
   const [escolas, setEscolas] = useState([]);
@@ -76,7 +76,7 @@ const Consulta = () => {
                   return <Marker key={escola.id || escola.email} position={{ lat, lng }} />;
                 })}
               </GoogleMap>
-            ) : <p>Configure REACT_APP_GOOGLE_MAPS_API_KEY para habilitar o mapa.</p>}
+            ) : <p>Configure VITE_GOOGLE_MAPS_API_KEY para habilitar o mapa.</p>}
           </div>
         </div>
       </div>

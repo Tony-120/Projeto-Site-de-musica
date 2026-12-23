@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import axios from "axios";
 import "./Login.css";
 
-const API_URL = process.env.REACT_APP_STUDENT_API_URL || "http://localhost:5000";
+const API_URL = import.meta.env.VITE_STUDENT_API_URL || "http://localhost:5000";
 
 const Login = () => {
   const [email, setEmail] = useState("");
