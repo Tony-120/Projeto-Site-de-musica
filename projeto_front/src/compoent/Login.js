@@ -1,114 +1,70 @@
-import React,{useState} from "react"
+import React, { useState } from "react";
+import axios from "axios";
 import "./Login.css";
-import axios from 'axios';
 
-const Login= () => {
+const API_URL = process.env.REACT_APP_STUDENT_API_URL || "http://localhost:5000";
 
-  const [email, setEmail] = useState('');
-  const [senha, setSenha] = useState('');
+const Login = () => {
+  const [email, setEmail] = useState("");
+  const [senha, setSenha] = useState("");
   const [loginValido, setLoginValido] = useState(true);
+  const [carregando, setCarregando] = useState(false);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-
+    setCarregando(true);
+    setLoginValido(true);
     try {
-      const response = await axios.get('http://localhost:5000/aluno');
-      const { data } = response;
-      const dadosString = JSON.stringify(data);
+      await axios.post(`${API_URL}/auth/login`, { email, senha }, { withCredentials: true, timeout: 10000 });
+      window.location.assign("/Consulta");
+    } catch (_) {
+      setLoginValido(false);
+    } finally {
+      setCarregando(false);
+    }
+  };
 
-      // Verificando quantidade de dados 
-      const wordToSearch = "email";
-      let count = 0;
-      let startIndex = 0;
-
-      while (true) {
-        const index = dadosString.indexOf(wordToSearch, startIndex);
-        if (index === -1) {
-          break;
-        }
-        count++;
-        startIndex = index + wordToSearch.length;
-      }
-
-      // Verificando se o aluno existe
-      
-      if (response.status === 200) {
-        for (let i = 1; i <= count; i++) {
-          const senhaUsuario = dadosString.split('senha":"')[i].split('","data')[0];
-          const emailUsuario = dadosString.split('email":"')[i].split('","senha')[0];
-
-          if (emailUsuario === email && senhaUsuario === senha) {            
-            setLoginValido(true);          
-            window.location.href = '/Consulta';
-            break;                                    
-          }
-          else {
-            setLoginValido(false);
-          }    
-        }       
-      }
-      if (!loginValido) {
-        console.log('Credenciais inválidas');
-      }
-          
-    } catch (error) {
-      // Lidar com erros
-      console.error('Ocorreu um erro:', error);
-    }  
-  }
-  return ( 
-    <>     
-    <form onSubmit={handleSubmit}>
-    <div class="container py-5 h-100 pt">
-      <div class="row d-flex justify-content-center align-items-center h-100">
-        <div class="col-xl-10">
-          <div class="card rounded-3 text-black">
-            <div class="row g-0">
-              <div class="col-lg-6">
-                <div class="card-body p-md-5 mx-md-4">
-
-                  <div class="text-center">
-                    
-                    <h4 class="mt-1 mb-5 pb-1">Entre com sua conta Aluno</h4><hr></hr><br></br>
-                    
+  return (
+    <div className="container py-5 h-100 pt">
+      <div className="row d-flex justify-content-center align-items-center h-100">
+        <div className="col-xl-10">
+          <div className="card rounded-3 text-black">
+            <div className="row g-0">
+              <div className="col-lg-6">
+                <div className="card-body p-md-5 mx-md-4">
+                  <div className="text-center">
+                    <h4 className="mt-1 mb-5 pb-1">Entre com sua conta Aluno</h4><hr />
                   </div>
-                  <form>                    
-                    <div class="form-outline mb-4">
-                    <label class="form-label" for="formemail">E-mail</label>
-                      <input type="email" value={email} onChange={e => setEmail(e.target.value)} id="formemail" class="form-control"
-                        placeholder="E-mail" required="required"/>                      
-                    </div>  
-
-                    <div class="form-outline mb-4">
-                      <label class="form-label" for="formsenha">Senha</label>
-                      <input type="password" value={senha} onChange={e => setSenha(e.target.value)} id="formsenha" class="form-control" placeholder="Senha"/>                      
+                  <form onSubmit={handleSubmit}>
+                    <div className="form-outline mb-4">
+                      <label className="form-label" htmlFor="formemail">E-mail</label>
+                      <input type="email" value={email} onChange={e => setEmail(e.target.value)}
+                        id="formemail" className="form-control" autoComplete="username" required maxLength="254" />
                     </div>
-
-                    <div class="text-center pt-1 mb-5 pb-1">
-                      <button type ="submit" onClick={handleSubmit} class="btn btn-dark btn-block fa-lg  mb-4">Entrar</button>
-
-                      {!loginValido && <div class="alert alert-danger" role="alert">
-                      Credenciais inválidas. Acesso negado!
-                      </div>}               
-
-                      <br></br>
-                      <a class="text-muted" href="/RecuperarSenha">Esqueceu a senha?</a>
+                    <div className="form-outline mb-4">
+                      <label className="form-label" htmlFor="formsenha">Senha</label>
+                      <input type="password" value={senha} onChange={e => setSenha(e.target.value)}
+                        id="formsenha" className="form-control" autoComplete="current-password" required maxLength="128" />
                     </div>
-
-                    <div class="d-flex align-items-center justify-content-center pb-4">
-                      <p class="mb-0 me-2">Ainda não tem uma conta?</p>
-                      <a href="/Cadastro"><button type="button" class="btn btn-outline-dark">Criar nova</button></a>
-                    </div>                    
+                    <div className="text-center pt-1 mb-5 pb-1">
+                      <button type="submit" disabled={carregando} className="btn btn-dark btn-block fa-lg mb-4">
+                        {carregando ? "Entrando..." : "Entrar"}
+                      </button>
+                      {!loginValido && <div className="alert alert-danger" role="alert">Credenciais inválidas. Acesso negado!</div>}
+                      <br />
+                      <a className="text-muted" href="/RecuperarSenha">Esqueceu a senha?</a>
+                    </div>
                   </form>
-                </div>                
+                  <div className="d-flex align-items-center justify-content-center pb-4">
+                    <p className="mb-0 me-2">Ainda não tem uma conta?</p>
+                    <a href="/Cadastro" className="btn btn-outline-dark">Criar nova</a>
+                  </div>
+                </div>
               </div>
-
-              <div class="col-lg-6 d-flex align-items-center" id="img">
-                <div class="text-white px-3 py-4 p-md-5 mx-md-4" id="image-login">
-                  <h4 class="mb-4">Bem-vindo a SONGG</h4>
-                  <p class="small mb-0 ">O SONGG consiste em uma ferramenta onde escolas de música podem oferecer seus serviços de ensino. <br></br>
-                  Os alunos poderão se cadastrar por meio da plataforma e além disso poderão verificar as escolas mais próximas baseadas na rua 
-                  inserida no momento do cadastro. </p>
+              <div className="col-lg-6 d-flex align-items-center" id="img">
+                <div className="text-white px-3 py-4 p-md-5 mx-md-4" id="image-login">
+                  <h4 className="mb-4">Bem-vindo a SONGG</h4>
+                  <p className="small mb-0">O SONGG conecta alunos e escolas de música, permitindo encontrar opções de ensino próximas.</p>
                 </div>
               </div>
             </div>
@@ -116,8 +72,7 @@ const Login= () => {
         </div>
       </div>
     </div>
-    </form>     
-    </>
-    )
-  }
-export default Login
+  );
+};
+
+export default Login;
