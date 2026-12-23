@@ -33,7 +33,7 @@ async function hashPassword(password) {
   return 'scrypt$16384$' + salt.toString('hex') + '$' + derived.toString('hex');
 }
 async function verifyPassword(password, stored) {
-  if (typeof password !== 'string' || typeof stored !== 'string') return false;
+  if (typeof password !== 'string' || password.length > 128 || typeof stored !== 'string') return false;
   const parts = stored.split('$');
   if (parts.length !== 4 || parts[0] !== 'scrypt' || parts[1] !== '16384') return false;
   try {
@@ -112,6 +112,7 @@ function rateLimit(options) {
   };
 }
 function securityHeaders(req, res, next) {
+  res.removeHeader('X-Powered-By');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
