@@ -1,0 +1,58 @@
+name: Security audit
+
+on:
+  push:
+    branches: [main, security/owasp-remediation]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"
+
+jobs:
+  static-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check backend JavaScript syntax
+        run: |
+          node --check shared/security.js
+          node --check Cadastro_Aluno/index.js
+          node --check Cadastro_Escola/index.js
+          node --check Barramento_Eventos/index.js
+          node --check Exibir_Escolas/index.js
+      - name: Run security helper tests
+        run: node --test shared/security.test.js
+      - name: Install frontend dependencies
+        working-directory: projeto_front
+        run: npm ci
+      - name: Build React frontend
+        working-directory: projeto_front
+        run: npm run build
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        directory:
+          - Cadastro_Aluno
+          - Cadastro_Escola
+          - Exibir_Escolas
+          - Barramento_Eventos
+          - projeto_front
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ${{ matrix.directory }}/package-lock.json
+      - name: Install locked dependencies
+        working-directory: ${{ matrix.directory }}
+        run: npm ci
+      - name: Fail on high or critical dependency advisories
+        working-directory: ${{ matrix.directory }}
+        run: npm audit --audit-level=high
