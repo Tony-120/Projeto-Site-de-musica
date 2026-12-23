@@ -23,12 +23,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Apply non-breaking dependency security updates
+      - name: Regenerate frontend lockfile and update backend dependencies
         shell: bash
         run: |
           set +e
           audit_failed=0
-          directories=( "Cadastro_Aluno" "Cadastro_Escola" "Exibir_Escolas" "Barramento_Eventos" "projeto_front" )
+          directories=( "Cadastro_Aluno" "Cadastro_Escola" "Exibir_Escolas" "Barramento_Eventos" )
           for directory in "${directories[@]}"; do
             echo "::group::${directory}"
             pushd "${directory}" >/dev/null
@@ -44,11 +44,31 @@ jobs:
             popd >/dev/null
             echo "::endgroup::"
           done
+
+          echo "::group::projeto_front"
+          pushd projeto_front >/dev/null
+          rm -f package-lock.json
+          npm install --no-fund --no-progress
+          install_status=$?
+          echo "Clean frontend install exit code: ${install_status}"
+          if [ "${install_status}" -eq 0 ]; then
+            npm audit fix --no-fund --no-progress
+            npm audit --audit-level=high
+            if [ "$?" -ne 0 ]; then
+              audit_failed=1
+              echo "::warning::High or critical advisories remain in projeto_front; manual review is required."
+            fi
+          else
+            audit_failed=1
+          fi
+          popd >/dev/null
+          echo "::endgroup::"
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "chore(security): update vulnerable npm dependencies"
+            git commit -m "chore(security): regenerate and update npm lockfiles"
             git push origin "${GITHUB_REF_NAME}"
           else
             echo "No dependency changes to commit."
